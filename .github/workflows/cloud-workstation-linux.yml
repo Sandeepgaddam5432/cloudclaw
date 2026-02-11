@@ -20,6 +20,8 @@ env:
   VNC_DEPTH: '24'
   WORKSPACE_DIR: '$HOME/Desktop/workspace'
   BACKUP_REPO: 'backup-files'
+  OPENCLAW_CONFIG_DIR: '$HOME/.config/openclaw'
+  ANTIGRAVITY_CONFIG_DIR: '$HOME/.config/antigravity'
 
 jobs:
   linux-workstation:
@@ -214,6 +216,21 @@ jobs:
           npm --version
           echo "✅ Node.js environment ready"
 
+      - name: 🤖 Install OpenClaw
+        run: |
+          echo "🤖 OpenClaw install chesthunnam..."
+          
+          npm install -g openclaw
+          
+          # Verify installation
+          if command -v openclaw &> /dev/null; then
+            openclaw --version
+            echo "✅ OpenClaw installed successfully"
+          else
+            echo "❌ OpenClaw installation failed"
+            exit 1
+          fi
+
       - name: 💻 Install Visual Studio Code
         run: |
           echo "💻 Installing VS Code..."
@@ -257,6 +274,161 @@ jobs:
           
           antigravity --version
           echo "✅ Antigravity IDE installed"
+
+      - name: 🔑 Check Auth Credentials
+        id: auth_check
+        run: |
+          echo "🔑 Credentials check chesthunnam..."
+          
+          if [ -n "${{ secrets.ANTIGRAVITY_TOKEN }}" ]; then
+            echo "✅ ANTIGRAVITY_TOKEN found — Automated Mode activate avuthundi"
+            echo "auth_status=authenticated" >> $GITHUB_OUTPUT
+          else
+            echo "⚠️  ANTIGRAVITY_TOKEN ledu — Setup Mode lo run avuthundi"
+            echo "auth_status=setup_needed" >> $GITHUB_OUTPUT
+          fi
+          
+          if [ -n "${{ secrets.TELEGRAM_BOT_TOKEN }}" ]; then
+            echo "✅ TELEGRAM_BOT_TOKEN found"
+          else
+            echo "⚠️  TELEGRAM_BOT_TOKEN ledu — Telegram integration skip avuthundi"
+          fi
+
+      - name: 🔐 Configure Auth — Automated Mode
+        if: steps.auth_check.outputs.auth_status == 'authenticated'
+        run: |
+          echo "🔐 Automated Mode — Credentials inject chesthunnam..."
+          
+          # Create config directories
+          mkdir -p ${{ env.ANTIGRAVITY_CONFIG_DIR }}
+          mkdir -p ${{ env.OPENCLAW_CONFIG_DIR }}
+          
+          # ── Antigravity IDE credentials inject ──
+          echo '${{ secrets.ANTIGRAVITY_TOKEN }}' > ${{ env.ANTIGRAVITY_CONFIG_DIR }}/credentials.json
+          chmod 600 ${{ env.ANTIGRAVITY_CONFIG_DIR }}/credentials.json
+          echo "✅ Antigravity credentials configured"
+          
+          # ── OpenClaw configuration ──
+          # Set Google as model provider with Antigravity credentials
+          openclaw config set model.provider "google" 2>/dev/null || true
+          openclaw config set model.credentials_path "${{ env.ANTIGRAVITY_CONFIG_DIR }}/credentials.json" 2>/dev/null || true
+          
+          # Configure Telegram Bot (if token available)
+          TELEGRAM_TOKEN="${{ secrets.TELEGRAM_BOT_TOKEN }}"
+          if [ -n "$TELEGRAM_TOKEN" ]; then
+            openclaw config set telegram.bot_token "$TELEGRAM_TOKEN" 2>/dev/null || true
+            echo "✅ Telegram Bot configured"
+          else
+            echo "⚠️  Telegram token ledu — Telegram skip"
+          fi
+          
+          # ── Start OpenClaw in Daemon mode ──
+          echo "🚀 OpenClaw daemon start chesthunnam..."
+          
+          if [ -n "$TELEGRAM_TOKEN" ]; then
+            nohup openclaw start --telegram --daemon > /tmp/openclaw.log 2>&1 &
+          else
+            nohup openclaw start --daemon > /tmp/openclaw.log 2>&1 &
+          fi
+          OPENCLAW_PID=$!
+          
+          sleep 5
+          
+          if kill -0 $OPENCLAW_PID 2>/dev/null; then
+            echo "✅ OpenClaw daemon running (PID: $OPENCLAW_PID)"
+            echo "$OPENCLAW_PID" > /tmp/openclaw.pid
+          else
+            echo "⚠️  OpenClaw daemon start kaaledu — logs check cheyandi:"
+            cat /tmp/openclaw.log 2>/dev/null || echo "No logs found"
+            echo "⚠️  Workflow continue avuthundi (non-critical)"
+          fi
+
+      - name: 🔗 Setup Mode — Generate Auth Link
+        if: steps.auth_check.outputs.auth_status == 'setup_needed'
+        run: |
+          echo "🔗 Setup Mode — OAuth Login URL generate chesthunnam..."
+          
+          # Create config directories
+          mkdir -p ${{ env.ANTIGRAVITY_CONFIG_DIR }}
+          mkdir -p ${{ env.OPENCLAW_CONFIG_DIR }}
+          
+          echo ""
+          echo "╔═══════════════════════════════════════════════════════════════════════╗"
+          echo "║                                                                       ║"
+          echo "║   🚨🚨🚨  ACTION REQUIRED — FIRST TIME SETUP  🚨🚨🚨                 ║"
+          echo "║                                                                       ║"
+          echo "╚═══════════════════════════════════════════════════════════════════════╝"
+          echo ""
+          
+          # ── Step 1: Antigravity IDE Auth ──
+          echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+          echo "  📌 STEP 1: Antigravity IDE Login"
+          echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+          echo ""
+          
+          # Run antigravity login in no-browser mode and capture the URL
+          AUTH_OUTPUT=$(antigravity auth login --no-browser 2>&1 || true)
+          echo "$AUTH_OUTPUT"
+          
+          # Try to extract the URL from the output
+          AUTH_URL=$(echo "$AUTH_OUTPUT" | grep -oP 'https://[^\s]+' | head -1 || true)
+          
+          if [ -n "$AUTH_URL" ]; then
+            echo ""
+            echo "╔═══════════════════════════════════════════════════════════════════════╗"
+            echo "║                                                                       ║"
+            echo "║   🔗 COPY THIS URL AND OPEN IN YOUR LOCAL BROWSER:                    ║"
+            echo "║                                                                       ║"
+            echo "╠═══════════════════════════════════════════════════════════════════════╣"
+            echo "║                                                                       ║"
+            echo "║   $AUTH_URL"
+            echo "║                                                                       ║"
+            echo "╠═══════════════════════════════════════════════════════════════════════╣"
+            echo "║                                                                       ║"
+            echo "║   📋 INSTRUCTIONS:                                                    ║"
+            echo "║                                                                       ║"
+            echo "║   1. URL copy chesi mee LOCAL browser lo open cheyandi                ║"
+            echo "║   2. Google account tho authorize cheyandi                            ║"
+            echo "║   3. Token/credentials meeku vastay — copy cheyandi                   ║"
+            echo "║   4. GitHub repo → Settings → Secrets → Actions ki vellandi           ║"
+            echo "║   5. 'ANTIGRAVITY_TOKEN' ane secret create chesi token paste cheyandi  ║"
+            echo "║   6. Workflow malli run cheyandi — Automated Mode activate avuthundi   ║"
+            echo "║                                                                       ║"
+            echo "╚═══════════════════════════════════════════════════════════════════════╝"
+          else
+            echo ""
+            echo "⚠️  Auth URL extract kaaledu. Manual ga try cheyandi:"
+            echo ""
+            echo "   VNC connect ayyi, terminal lo ee command run cheyandi:"
+            echo "   antigravity auth login --no-browser"
+            echo ""
+            echo "   leda:"
+            echo "   openclaw auth login --no-browser"
+            echo ""
+          fi
+          
+          echo ""
+          echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+          echo "  📌 STEP 2: OpenClaw Auth (Google Model Provider)"
+          echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+          echo ""
+          OPENCLAW_AUTH=$(openclaw auth login --no-browser 2>&1 || true)
+          echo "$OPENCLAW_AUTH"
+          
+          OPENCLAW_URL=$(echo "$OPENCLAW_AUTH" | grep -oP 'https://[^\s]+' | head -1 || true)
+          if [ -n "$OPENCLAW_URL" ]; then
+            echo ""
+            echo "  🔗 OpenClaw Auth URL: $OPENCLAW_URL"
+          fi
+          
+          echo ""
+          echo "╔═══════════════════════════════════════════════════════════════════════╗"
+          echo "║                                                                       ║"
+          echo "║   ✅ SETUP MODE COMPLETE — Server running untadi, VNC connect cheyandi ║"
+          echo "║   ⚠️  Workflow FAIL AVVADU — keep-alive mode lo continue avuthundi      ║"
+          echo "║                                                                       ║"
+          echo "╚═══════════════════════════════════════════════════════════════════════╝"
+          echo ""
 
       - name: ⚙️ Configure Git
         run: |
@@ -647,7 +819,7 @@ jobs:
           echo "╔════════════════════════════════════════════════════════════╗"
           echo "║                                                            ║"
           echo "║    🚀 LINUX CLOUD WORKSTATION READY  🚀                    ║"
-          echo "║              (With Improved Backup v2.0)                   ║"
+          echo "║        (OpenClaw + Antigravity + Backup v3.0)              ║"
           echo "║                                                            ║"
           echo "╚════════════════════════════════════════════════════════════╝"
           echo ""
@@ -682,7 +854,33 @@ jobs:
           echo "  👤 User:        ${USER}"
           echo "  📂 Workspace:   ~/Desktop/workspace"
           echo "  ⏱️  Duration:    6 hours"
-          echo "  🔄 Backup:      Auto-sync v2.0"
+          echo "  🔄 Backup:      Auto-sync v3.0"
+          echo ""
+          
+          # ── Auth & OpenClaw Status ──
+          echo "🤖 OpenClaw & Auth Status:"
+          if [ -f /tmp/openclaw.pid ]; then
+            OPENCLAW_PID=$(cat /tmp/openclaw.pid)
+            if kill -0 $OPENCLAW_PID 2>/dev/null; then
+              echo "  🟢 OpenClaw:    Running (PID: $OPENCLAW_PID)"
+            else
+              echo "  🔴 OpenClaw:    Not running"
+            fi
+          else
+            echo "  ⚪ OpenClaw:    Not started (Setup Mode — credentials levu)"
+          fi
+          
+          if [ -n "${{ secrets.ANTIGRAVITY_TOKEN }}" ]; then
+            echo "  🟢 Auth:        Authenticated (Automated Mode)"
+          else
+            echo "  🟡 Auth:        Setup Mode — logs lo auth URL check cheyandi"
+          fi
+          
+          if [ -n "${{ secrets.TELEGRAM_BOT_TOKEN }}" ]; then
+            echo "  🟢 Telegram:    Connected"
+          else
+            echo "  ⚪ Telegram:    Not configured"
+          fi
           echo ""
           
           # Health monitoring loop
@@ -718,5 +916,19 @@ jobs:
             if ! pgrep -f "backup-watcher.sh" > /dev/null; then
               echo "[$(date '+%Y-%m-%d %H:%M:%S')] 🔄 Restarting backup watcher..."
               nohup bash ~/backup-watcher.sh > /dev/null 2>&1 &
+            fi
+            
+            # OpenClaw daemon health check
+            if [ -f /tmp/openclaw.pid ]; then
+              OPENCLAW_PID=$(cat /tmp/openclaw.pid)
+              if ! kill -0 $OPENCLAW_PID 2>/dev/null; then
+                echo "[$(date '+%Y-%m-%d %H:%M:%S')] 🤖 Restarting OpenClaw daemon..."
+                if [ -n "${{ secrets.TELEGRAM_BOT_TOKEN }}" ]; then
+                  nohup openclaw start --telegram --daemon > /tmp/openclaw.log 2>&1 &
+                else
+                  nohup openclaw start --daemon > /tmp/openclaw.log 2>&1 &
+                fi
+                echo $! > /tmp/openclaw.pid
+              fi
             fi
           done
