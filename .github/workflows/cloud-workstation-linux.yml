@@ -1,4 +1,4 @@
-name: ☁️ Cloud Workstation - Linux (XFCE4)3
+name: Cloud Workstation - Linux (XFCE4)
 
 on:
   workflow_dispatch:
@@ -216,9 +216,9 @@ jobs:
           npm --version
           echo "✅ Node.js environment ready"
 
-      - name: 🤖 Install OpenClaw
+      - name: Install OpenClaw
         run: |
-          echo "🤖 OpenClaw install chesthunnam..."
+          echo "OpenClaw install chesthunnam..."
           
           # Ensure npm global bin is in PATH
           NPM_GLOBAL_BIN="$(npm prefix -g)/bin"
@@ -229,35 +229,21 @@ jobs:
           
           # Verify installation — try direct command, then npx fallback
           if command -v openclaw &> /dev/null; then
-            echo "✅ openclaw found in PATH"
+            echo "openclaw found in PATH"
             openclaw --version || true
           else
-            echo "⚠️  openclaw not in PATH directly, creating wrapper..."
+            echo "openclaw not in PATH directly, creating wrapper..."
             
-            # Find the installed package and create a reliable wrapper
-            OPENCLAW_PKG="$(npm root -g)/openclaw"
-            if [ -d "$OPENCLAW_PKG" ]; then
-              # Create wrapper script in /usr/local/bin
-              sudo tee /usr/local/bin/openclaw > /dev/null << 'WRAPPER'
-#!/bin/bash
-exec npx --yes openclaw "$@"
-WRAPPER
-              sudo chmod +x /usr/local/bin/openclaw
-              echo "✅ Created openclaw wrapper at /usr/local/bin/openclaw"
-            else
-              echo "⚠️  Package directory not found, using npx-only wrapper..."
-              sudo tee /usr/local/bin/openclaw > /dev/null << 'WRAPPER'
-#!/bin/bash
-exec npx --yes openclaw "$@"
-WRAPPER
-              sudo chmod +x /usr/local/bin/openclaw
-            fi
+            # Create wrapper script using printf (no heredoc to avoid YAML issues)
+            printf '#!/bin/bash\nexec npx --yes openclaw "$@"\n' | sudo tee /usr/local/bin/openclaw > /dev/null
+            sudo chmod +x /usr/local/bin/openclaw
+            echo "Created openclaw wrapper at /usr/local/bin/openclaw"
           fi
           
           # Final verification
-          echo "📋 OpenClaw verification:"
-          openclaw --version 2>&1 || echo "⚠️  Version check failed (may work at runtime)"
-          echo "✅ OpenClaw setup complete"
+          echo "OpenClaw verification:"
+          openclaw --version 2>&1 || echo "Version check failed (may work at runtime)"
+          echo "OpenClaw setup complete"
 
       - name: 💻 Install Visual Studio Code
         run: |
